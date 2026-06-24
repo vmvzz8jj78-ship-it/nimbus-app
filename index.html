@@ -4,263 +4,404 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nimbus — AI Sales Platform</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    body { background: #0A0A0F; color: #EAEAFF; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; min-height: 100vh; }
-    input, select, textarea, button { font-family: inherit; outline: none; }
+    :root {
+      --bg: #04050f;
+      --surface: rgba(255,255,255,0.04);
+      --surface-hover: rgba(255,255,255,0.07);
+      --border: rgba(255,255,255,0.08);
+      --accent: #6C63FF;
+      --accent-glow: rgba(108,99,255,0.3);
+      --text: #e8e8f0;
+      --muted: rgba(232,232,240,0.45);
+      --success: #22C55E;
+      --warning: #F59E0B;
+      --danger: #EF4444;
+    }
+    html, body { background: var(--bg); color: var(--text); font-family: 'Inter', sans-serif; font-weight: 300; min-height: 100vh; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+    input, select, textarea, button { font-family: 'Inter', sans-serif; outline: none; }
     button { cursor: pointer; }
     .hidden { display: none !important; }
-    /* Nav */
-    #nav { border-bottom: 1px solid #1E1E2E; padding: 0 24px; display: flex; align-items: center; justify-content: space-between; height: 56px; position: sticky; top: 0; background: #0A0A0F; z-index: 10; }
-    .nav-logo { color: #6C63FF; font-weight: 900; font-size: 20px; letter-spacing: -0.5px; margin-right: 20px; }
-    .nav-tabs { display: flex; align-items: stretch; height: 56px; }
-    .nav-tab { background: none; border: none; border-bottom: 2px solid transparent; color: #6B6B8A; font-weight: 400; font-size: 14px; padding: 0 14px; height: 56px; transition: color 0.15s; }
-    .nav-tab:hover { color: #EAEAFF; }
-    .nav-tab.active { color: #EAEAFF; font-weight: 700; border-bottom-color: #6C63FF; }
-    .nav-right { display: flex; align-items: center; gap: 12px; }
-    .plan-badge { font-size: 11px; padding: 3px 9px; border-radius: 20px; background: #6C63FF22; color: #6C63FF; font-weight: 700; }
-    /* Content */
-    #content { max-width: 960px; margin: 0 auto; padding: 28px 24px; }
-    /* Tabs */
-    .tab-panel { display: none; } .tab-panel.active { display: block; }
-    /* Cards */
-    .card { background: #13131A; border: 1px solid #1E1E2E; border-radius: 10px; padding: 14px 18px; }
+
+    /* Canvas background */
+    #bg-canvas { position: fixed; top: 0; left: 0; z-index: 0; pointer-events: none; }
+    .vignette { position: fixed; inset: 0; z-index: 1; pointer-events: none;
+      background: radial-gradient(ellipse at center, transparent 40%, rgba(4,5,15,0.85) 100%); }
+
+    /* Everything above canvas */
+    #root-ui { position: relative; z-index: 2; min-height: 100vh; }
+
+    /* Loader */
+    #loader { position: fixed; inset: 0; z-index: 9999; background: var(--bg);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      transition: opacity 0.8s ease; }
+    #loader.fade { opacity: 0; pointer-events: none; }
+    #loader .l-brand { font-family: 'Syne', sans-serif; font-size: 28px; font-weight: 800;
+      letter-spacing: 0.2em; color: #fff; margin-bottom: 32px; }
+    #loader .l-track { width: 140px; height: 1px; background: rgba(255,255,255,0.1); overflow: hidden; }
+    #loader .l-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #6C63FF, #a78bfa);
+      animation: lbar 1.8s ease-out forwards; }
+    #loader .l-sub { margin-top: 16px; font-size: 10px; letter-spacing: 0.3em; color: rgba(255,255,255,0.25); text-transform: uppercase; }
+    @keyframes lbar { to { width: 100%; } }
+
+    /* Glass card */
+    .glass { background: var(--surface); border: 1px solid var(--border);
+      backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-radius: 16px; }
+    .glass-sm { background: var(--surface); border: 1px solid var(--border);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-radius: 10px; }
+
     /* Buttons */
-    .btn { padding: 10px 20px; border-radius: 8px; border: none; background: #6C63FF; color: #EAEAFF; font-weight: 600; font-size: 14px; }
-    .btn:disabled { opacity: 0.5; cursor: default; }
-    .btn-outline { background: transparent; border: 1px solid #1E1E2E; }
-    .btn-sm { padding: 7px 14px; font-size: 13px; }
-    /* Auth */
-    #auth-screen { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
-    .auth-box { width: 380px; background: #13131A; border: 1px solid #1E1E2E; border-radius: 16px; padding: 36px; }
-    .auth-logo { text-align: center; color: #6C63FF; font-weight: 900; font-size: 28px; letter-spacing: -1px; margin-bottom: 6px; }
-    .auth-sub { text-align: center; color: #6B6B8A; font-size: 14px; margin-bottom: 28px; }
-    .field { margin-bottom: 14px; }
-    .field label { color: #6B6B8A; font-size: 12px; display: block; margin-bottom: 5px; }
-    .field input, .field select, .field textarea { width: 100%; background: #0A0A0F; border: 1px solid #1E1E2E; border-radius: 8px; padding: 10px 12px; color: #EAEAFF; font-size: 14px; }
-    .field select { appearance: none; }
-    .field textarea { resize: vertical; }
-    .msg-error { color: #EF4444; font-size: 13px; margin-bottom: 12px; }
-    .msg-success { color: #22C55E; font-size: 13px; margin-bottom: 12px; }
-    /* Lead cap bar */
-    #cap-bar { border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; border: 1px solid #1E1E2E; background: #13131A; }
-    #cap-bar .cap-row { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 13px; }
-    #cap-track { height: 6px; background: #1E1E2E; border-radius: 3px; overflow: hidden; }
-    #cap-fill { height: 100%; border-radius: 3px; background: #6C63FF; transition: width 0.4s; }
-    #cap-msg { margin-top: 8px; font-size: 12px; }
-    /* Lead list */
-    .lead-row { display: flex; align-items: center; gap: 16px; margin-bottom: 8px; }
-    .lead-avatar { width: 38px; height: 38px; border-radius: 50%; background: #6C63FF22; display: flex; align-items: center; justify-content: center; color: #6C63FF; font-weight: 700; font-size: 15px; flex-shrink: 0; }
+    .btn { padding: 11px 22px; border-radius: 10px; border: none; background: var(--accent);
+      color: #fff; font-weight: 600; font-size: 14px; font-family: 'Inter', sans-serif;
+      transition: all 0.2s; box-shadow: 0 0 20px var(--accent-glow); }
+    .btn:hover { transform: translateY(-1px); box-shadow: 0 0 32px var(--accent-glow); }
+    .btn:disabled { opacity: 0.4; cursor: default; transform: none; }
+    .btn-ghost { background: var(--surface); border: 1px solid var(--border); color: var(--text);
+      box-shadow: none; }
+    .btn-ghost:hover { background: var(--surface-hover); box-shadow: none; }
+    .btn-sm { padding: 7px 14px; font-size: 13px; border-radius: 8px; }
+
+    /* NAV */
+    #nav { border-bottom: 1px solid var(--border); padding: 0 28px;
+      display: flex; align-items: center; justify-content: space-between; height: 60px;
+      position: sticky; top: 0; z-index: 100;
+      background: rgba(4,5,15,0.7); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); }
+    .nav-logo { font-family: 'Syne', sans-serif; font-weight: 800; font-size: 20px;
+      letter-spacing: 0.05em; color: #fff; margin-right: 24px;
+      background: linear-gradient(135deg, #fff 30%, #a78bfa); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .nav-tabs { display: flex; align-items: stretch; height: 60px; gap: 4px; }
+    .nav-tab { background: none; border: none; border-bottom: 2px solid transparent;
+      color: var(--muted); font-weight: 400; font-size: 13px; padding: 0 16px; height: 60px;
+      transition: all 0.2s; letter-spacing: 0.01em; }
+    .nav-tab:hover { color: var(--text); }
+    .nav-tab.active { color: #fff; font-weight: 600; border-bottom-color: var(--accent); }
+    .nav-right { display: flex; align-items: center; gap: 14px; }
+    .plan-pill { font-size: 10px; padding: 3px 10px; border-radius: 20px;
+      background: rgba(108,99,255,0.15); color: var(--accent); font-weight: 700;
+      letter-spacing: 0.08em; border: 1px solid rgba(108,99,255,0.3); }
+    .nav-email { color: var(--muted); font-size: 12px; }
+
+    /* CONTENT */
+    #content { max-width: 980px; margin: 0 auto; padding: 32px 28px; }
+    .tab-panel { display: none; animation: fadeIn 0.3s ease; }
+    .tab-panel.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* Section heading */
+    .section-title { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 24px; margin-bottom: 4px; }
+    .section-sub { color: var(--muted); font-size: 13px; margin-bottom: 24px; }
+
+    /* CAP BAR */
+    #cap-bar { padding: 16px 20px; margin-bottom: 20px; }
+    .cap-row { display: flex; justify-content: space-between; margin-bottom: 10px; font-size: 13px; }
+    #cap-track { height: 4px; background: rgba(255,255,255,0.07); border-radius: 2px; overflow: hidden; }
+    #cap-fill { height: 100%; border-radius: 2px; background: var(--accent); transition: width 0.5s ease;
+      box-shadow: 0 0 8px var(--accent-glow); }
+    #cap-msg { margin-top: 10px; font-size: 12px; }
+
+    /* PIPELINE */
+    .lead-row { display: flex; align-items: center; gap: 16px; padding: 14px 20px; margin-bottom: 8px;
+      transition: background 0.2s; }
+    .lead-row:hover { background: var(--surface-hover); }
+    .lead-avatar { width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0;
+      background: linear-gradient(135deg, rgba(108,99,255,0.3), rgba(167,139,250,0.2));
+      border: 1px solid rgba(108,99,255,0.3);
+      display: flex; align-items: center; justify-content: center;
+      color: var(--accent); font-weight: 700; font-size: 15px; font-family: 'Syne', sans-serif; }
     .lead-info { flex: 1; min-width: 0; }
     .lead-name { font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .lead-sub { color: #6B6B8A; font-size: 12px; margin-top: 2px; }
-    .lead-meta { display: flex; align-items: center; gap: 10px; flex-shrink: 0; font-size: 12px; color: #6B6B8A; }
-    .status-pill { font-size: 11px; padding: 3px 8px; border-radius: 20px; font-weight: 600; }
-    /* Modal */
-    #modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); align-items: center; justify-content: center; z-index: 999; }
+    .lead-sub { color: var(--muted); font-size: 12px; margin-top: 3px; }
+    .lead-meta { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+    .status-pill { font-size: 10px; padding: 3px 9px; border-radius: 20px; font-weight: 700; letter-spacing: 0.05em; }
+    .score-num { font-weight: 700; font-size: 13px; font-family: 'Syne', sans-serif; min-width: 28px; text-align: right; }
+    .meta-tag { font-size: 11px; color: var(--muted); }
+
+    /* FIELD */
+    .field { margin-bottom: 16px; }
+    .field label { color: var(--muted); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; display: block; margin-bottom: 6px; }
+    .field input, .field select, .field textarea {
+      width: 100%; background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+      border-radius: 10px; padding: 11px 14px; color: var(--text); font-size: 14px;
+      transition: border-color 0.2s; }
+    .field input:focus, .field select:focus, .field textarea:focus { border-color: rgba(108,99,255,0.5); }
+    .field select { appearance: none; }
+    .field textarea { resize: vertical; }
+
+    /* AUTH */
+    #auth-screen { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+    .auth-box { width: 400px; padding: 40px; }
+    .auth-logo { font-family: 'Syne', sans-serif; font-weight: 800; font-size: 32px;
+      letter-spacing: 0.05em; text-align: center; margin-bottom: 8px;
+      background: linear-gradient(135deg, #fff 20%, #a78bfa 80%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .auth-sub { text-align: center; color: var(--muted); font-size: 14px; margin-bottom: 32px; }
+    .auth-toggle-row { text-align: center; margin-top: 20px; color: var(--muted); font-size: 13px; }
+    .auth-toggle-row a { color: var(--accent); text-decoration: none; font-weight: 500; }
+
+    /* MESSAGES */
+    .msg-error { color: var(--danger); font-size: 13px; margin-bottom: 14px; }
+    .msg-success { color: var(--success); font-size: 13px; margin-bottom: 14px; }
+
+    /* MODAL */
+    #modal-overlay { display: none; position: fixed; inset: 0; background: rgba(4,5,15,0.85);
+      align-items: center; justify-content: center; z-index: 999;
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
     #modal-overlay.open { display: flex; }
-    #modal-box { background: #13131A; border: 1px solid #1E1E2E; border-radius: 14px; padding: 28px; width: 420px; max-width: 95vw; }
-    /* Follow-up layout */
-    .fu-layout { display: flex; gap: 16px; flex-wrap: wrap; }
+    #modal-box { width: 440px; max-width: 95vw; padding: 32px; }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+    .modal-title { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 20px; }
+    .modal-close { background: none; border: none; color: var(--muted); font-size: 24px; cursor: pointer; line-height: 1; }
+
+    /* FOLLOW-UP */
+    .fu-layout { display: flex; gap: 18px; flex-wrap: wrap; }
     .fu-sidebar { flex: 0 0 210px; display: flex; flex-direction: column; gap: 6px; }
-    .fu-lead-item { background: #13131A; border: 1px solid #1E1E2E; border-radius: 8px; padding: 10px 14px; cursor: pointer; }
-    .fu-lead-item.selected { background: #6C63FF22; border-color: #6C63FF; }
+    .fu-item { padding: 12px 16px; border-radius: 10px; cursor: pointer; border: 1px solid var(--border);
+      background: var(--surface); transition: all 0.2s; }
+    .fu-item:hover { background: var(--surface-hover); }
+    .fu-item.active { background: rgba(108,99,255,0.12); border-color: rgba(108,99,255,0.4); }
     .fu-main { flex: 1; min-width: 280px; }
-    .output-box { background: #13131A; border: 1px solid #1E1E2E; border-radius: 10px; padding: 16px; margin-top: 12px; white-space: pre-wrap; font-size: 14px; line-height: 1.6; }
-    /* Chat */
-    #chat-messages { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 4px; margin-bottom: 12px; }
-    .chat-bubble { max-width: 78%; border-radius: 12px; padding: 10px 14px; font-size: 14px; line-height: 1.5; }
-    .chat-bubble.user { background: #6C63FF; align-self: flex-end; }
-    .chat-bubble.assistant { background: #13131A; border: 1px solid #1E1E2E; align-self: flex-start; }
-    /* Lock screen */
-    .lock-screen { text-align: center; padding: 60px 20px; }
-    .lock-icon { font-size: 40px; margin-bottom: 16px; }
-    .lock-title { font-weight: 700; font-size: 20px; margin-bottom: 8px; }
-    .lock-sub { color: #6B6B8A; font-size: 15px; max-width: 400px; margin: 0 auto 24px; }
-    /* Billing */
-    .plan-cards { display: flex; gap: 16px; flex-wrap: wrap; }
-    .plan-card { flex: 1 1 220px; background: #13131A; border: 1px solid #1E1E2E; border-radius: 14px; padding: 24px; position: relative; }
-    .plan-card.highlight { border-color: #6C63FF; box-shadow: 0 0 28px #6C63FF22; }
-    .plan-badge-top { position: absolute; top: -1px; left: 50%; transform: translateX(-50%); background: #6C63FF; color: #fff; font-size: 11px; font-weight: 700; padding: 3px 14px; border-radius: 0 0 8px 8px; }
-    .plan-name { font-weight: 800; font-size: 18px; margin-bottom: 4px; }
-    .plan-price { font-weight: 800; font-size: 30px; }
-    .plan-period { color: #6B6B8A; font-size: 14px; }
-    .plan-leads { color: #6C63FF; font-size: 13px; font-weight: 600; margin-bottom: 16px; margin-top: 4px; }
-    .plan-feature { font-size: 13px; display: flex; gap: 8px; margin-bottom: 7px; }
-    .plan-feature.locked { color: #6B6B8A; }
-    /* Loading */
-    #boot-screen { min-height: 100vh; display: flex; align-items: center; justify-content: center; color: #6B6B8A; font-size: 15px; }
+    .output-box { padding: 20px; white-space: pre-wrap; font-size: 14px; line-height: 1.7; margin-top: 14px; }
+
+    /* CHAT */
+    #chat-messages { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;
+      padding-right: 4px; margin-bottom: 14px; }
+    #chat-messages::-webkit-scrollbar { width: 4px; }
+    #chat-messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+    .bubble { max-width: 80%; border-radius: 14px; padding: 12px 16px; font-size: 14px; line-height: 1.6; }
+    .bubble.user { background: linear-gradient(135deg, #6C63FF, #8b84ff); align-self: flex-end;
+      box-shadow: 0 4px 20px rgba(108,99,255,0.3); }
+    .bubble.assistant { background: var(--surface); border: 1px solid var(--border); align-self: flex-start; }
+
+    /* LOCK */
+    .lock-screen { text-align: center; padding: 70px 20px; }
+    .lock-icon { font-size: 44px; margin-bottom: 20px; }
+    .lock-title { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 22px; margin-bottom: 10px; }
+    .lock-sub { color: var(--muted); font-size: 15px; max-width: 380px; margin: 0 auto 28px; line-height: 1.6; }
+    .lock-hint { color: var(--accent); font-size: 14px; font-weight: 500; }
+
+    /* BILLING */
+    .plan-grid { display: flex; gap: 16px; flex-wrap: wrap; }
+    .plan-card { flex: 1 1 210px; padding: 28px; position: relative; transition: transform 0.2s; }
+    .plan-card:hover { transform: translateY(-3px); }
+    .plan-card.highlight { border-color: rgba(108,99,255,0.5);
+      box-shadow: 0 0 40px rgba(108,99,255,0.15); }
+    .plan-top-badge { position: absolute; top: -1px; left: 50%; transform: translateX(-50%);
+      background: var(--accent); color: #fff; font-size: 10px; font-weight: 700;
+      padding: 3px 14px; border-radius: 0 0 10px 10px; letter-spacing: 0.08em; }
+    .plan-name { font-family: 'Syne', sans-serif; font-weight: 800; font-size: 18px; margin-bottom: 6px; }
+    .plan-price-row { margin-bottom: 4px; }
+    .plan-price { font-family: 'Syne', sans-serif; font-weight: 800; font-size: 32px; }
+    .plan-period { color: var(--muted); font-size: 14px; }
+    .plan-leads { color: var(--accent); font-size: 12px; font-weight: 600; letter-spacing: 0.05em;
+      text-transform: uppercase; margin-bottom: 20px; margin-top: 6px; }
+    .plan-feature { font-size: 13px; display: flex; gap: 10px; margin-bottom: 9px; align-items: flex-start; }
+    .plan-feature.off { color: var(--muted); }
+    .feat-icon { flex-shrink: 0; margin-top: 1px; }
+    .billing-note { margin-top: 24px; padding: 16px 20px; color: var(--muted); font-size: 13px; }
+
+    /* EMPTY STATE */
+    .empty { text-align: center; padding: 56px 20px; color: var(--muted); }
+    .empty-icon { font-size: 44px; margin-bottom: 16px; opacity: 0.6; }
+    .empty-title { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 18px; color: var(--text); margin-bottom: 8px; }
+
+    /* BOOT */
+    #boot-screen { min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      color: var(--muted); font-size: 14px; letter-spacing: 0.1em; }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
   </style>
 </head>
 <body>
 
-<div id="boot-screen">Loading Nimbus…</div>
-
-<div id="auth-screen" class="hidden">
-  <div class="auth-box">
-    <div class="auth-logo">Nimbus</div>
-    <div class="auth-sub" id="auth-subtitle">Sign in to your account</div>
-    <div class="field hidden" id="name-field">
-      <label>Full name</label>
-      <input type="text" id="auth-name" placeholder="Your name" />
-    </div>
-    <div class="field">
-      <label>Email</label>
-      <input type="email" id="auth-email" placeholder="you@example.com" />
-    </div>
-    <div class="field">
-      <label>Password</label>
-      <input type="password" id="auth-password" placeholder="••••••••" />
-    </div>
-    <div id="auth-error" class="msg-error hidden"></div>
-    <div id="auth-success" class="msg-success hidden"></div>
-    <button class="btn" style="width:100%;padding:12px;" id="auth-submit">Sign in</button>
-    <div style="text-align:center;margin-top:16px;color:#6B6B8A;font-size:13px;">
-      <span id="auth-toggle-text">No account? </span>
-      <a href="#" id="auth-toggle" style="color:#6C63FF;">Sign up</a>
-    </div>
-  </div>
+<!-- Loader -->
+<div id="loader">
+  <div class="l-brand">NIMBUS</div>
+  <div class="l-track"><div class="l-fill"></div></div>
+  <div class="l-sub">AI Sales Platform</div>
 </div>
 
-<div id="app-screen" class="hidden">
-  <div id="nav">
-    <div style="display:flex;align-items:stretch;height:56px;">
-      <div class="nav-logo" style="display:flex;align-items:center;">Nimbus</div>
-      <div class="nav-tabs">
-        <button class="nav-tab active" data-tab="pipeline">Pipeline</button>
-        <button class="nav-tab" data-tab="followup">Follow-up AI</button>
-        <button class="nav-tab" data-tab="qualify">Qualify AI</button>
-        <button class="nav-tab" data-tab="billing">Billing</button>
+<!-- 3D Background -->
+<canvas id="bg-canvas"></canvas>
+<div class="vignette"></div>
+
+<div id="root-ui">
+  <div id="boot-screen">LOADING…</div>
+
+  <!-- AUTH -->
+  <div id="auth-screen" class="hidden">
+    <div class="auth-box glass">
+      <div class="auth-logo">Nimbus</div>
+      <div class="auth-sub" id="auth-subtitle">Sign in to your account</div>
+      <div class="field hidden" id="name-field">
+        <label>Full name</label>
+        <input type="text" id="auth-name" placeholder="Your name" />
       </div>
-    </div>
-    <div class="nav-right">
-      <span id="nav-email" style="color:#6B6B8A;font-size:13px;"></span>
-      <span class="plan-badge" id="nav-plan">STARTER</span>
-      <button class="btn btn-outline btn-sm" id="signout-btn">Sign out</button>
+      <div class="field">
+        <label>Email</label>
+        <input type="email" id="auth-email" placeholder="you@example.com" />
+      </div>
+      <div class="field" style="margin-bottom:24px;">
+        <label>Password</label>
+        <input type="password" id="auth-password" placeholder="••••••••" />
+      </div>
+      <div id="auth-error" class="msg-error hidden"></div>
+      <div id="auth-success" class="msg-success hidden"></div>
+      <button class="btn" style="width:100%;padding:13px;" id="auth-submit">Sign in</button>
+      <div class="auth-toggle-row">
+        <span id="auth-toggle-text">No account? </span>
+        <a href="#" id="auth-toggle">Sign up</a>
+      </div>
     </div>
   </div>
 
-  <div id="content">
-    <!-- PIPELINE -->
-    <div class="tab-panel active" id="tab-pipeline">
-      <div id="cap-bar">
-        <div class="cap-row">
-          <span style="color:#6B6B8A;">Monthly leads</span>
-          <span id="cap-label" style="font-weight:600;">0 / 100</span>
+  <!-- APP -->
+  <div id="app-screen" class="hidden">
+    <div id="nav">
+      <div style="display:flex;align-items:stretch;height:60px;">
+        <div class="nav-logo" style="display:flex;align-items:center;margin-right:8px;">Nimbus</div>
+        <div class="nav-tabs">
+          <button class="nav-tab active" data-tab="pipeline">Pipeline</button>
+          <button class="nav-tab" data-tab="followup">Follow-up AI</button>
+          <button class="nav-tab" data-tab="qualify">Qualify AI</button>
+          <button class="nav-tab" data-tab="billing">Billing</button>
         </div>
-        <div id="cap-track"><div id="cap-fill" style="width:0%"></div></div>
-        <div id="cap-msg"></div>
       </div>
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
-        <div>
-          <div style="font-weight:700;font-size:22px;">Pipeline</div>
-          <div style="color:#6B6B8A;font-size:13px;margin-top:2px;" id="lead-count">0 leads total</div>
-        </div>
-        <button class="btn" id="add-lead-btn">+ Add lead</button>
+      <div class="nav-right">
+        <span class="nav-email" id="nav-email"></span>
+        <span class="plan-pill" id="nav-plan">STARTER</span>
+        <button class="btn btn-ghost btn-sm" id="signout-btn">Sign out</button>
       </div>
-      <div id="leads-list"></div>
     </div>
 
-    <!-- FOLLOW-UP AI -->
-    <div class="tab-panel" id="tab-followup">
-      <div id="fu-locked" class="lock-screen hidden">
-        <div class="lock-icon">🔒</div>
-        <div class="lock-title">Growth plan required</div>
-        <div class="lock-sub">AI follow-up emails are available on Growth ($300/mo). Upgrade to unlock this tab.</div>
-        <div style="color:#6C63FF;font-size:14px;">Go to Billing tab to upgrade →</div>
+    <div id="content">
+      <!-- PIPELINE -->
+      <div class="tab-panel active" id="tab-pipeline">
+        <div id="cap-bar" class="glass-sm">
+          <div class="cap-row">
+            <span style="color:var(--muted);">Monthly leads</span>
+            <span id="cap-label" style="font-weight:600;">0 / 100</span>
+          </div>
+          <div id="cap-track"><div id="cap-fill" style="width:0%"></div></div>
+          <div id="cap-msg"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:24px;">
+          <div>
+            <div class="section-title">Pipeline</div>
+            <div class="section-sub" id="lead-count" style="margin-bottom:0;">0 leads total</div>
+          </div>
+          <button class="btn" id="add-lead-btn">+ Add lead</button>
+        </div>
+        <div id="leads-list"></div>
       </div>
-      <div id="fu-content">
-        <div style="font-weight:700;font-size:22px;margin-bottom:4px;">Follow-up AI</div>
-        <div style="color:#6B6B8A;font-size:13px;margin-bottom:20px;">Pick a lead and generate a personalised outreach email.</div>
-        <div class="fu-layout">
-          <div class="fu-sidebar" id="fu-lead-list"></div>
-          <div class="fu-main" id="fu-main-area">
-            <div style="color:#6B6B8A;font-size:14px;padding-top:20px;" id="fu-no-leads">No leads yet — add some in Pipeline first.</div>
-            <div id="fu-selected-info" class="hidden card" style="margin-bottom:12px;">
-              <div style="display:flex;justify-content:space-between;">
-                <div>
-                  <div style="font-weight:700;" id="fu-sel-name"></div>
-                  <div style="color:#6B6B8A;font-size:13px;" id="fu-sel-meta"></div>
-                </div>
-                <span style="color:#6C63FF;font-weight:700;" id="fu-sel-score"></span>
+
+      <!-- FOLLOW-UP AI -->
+      <div class="tab-panel" id="tab-followup">
+        <div id="fu-locked" class="lock-screen hidden">
+          <div class="lock-icon">🔒</div>
+          <div class="lock-title">Growth plan required</div>
+          <div class="lock-sub">AI-powered follow-up emails are available on the Growth plan. Upgrade to generate personalised outreach in seconds.</div>
+          <div class="lock-hint">Go to Billing to upgrade →</div>
+        </div>
+        <div id="fu-content">
+          <div class="section-title">Follow-up AI</div>
+          <div class="section-sub">Pick a lead — get a personalised outreach email instantly.</div>
+          <div class="fu-layout">
+            <div class="fu-sidebar" id="fu-lead-list"></div>
+            <div class="fu-main" id="fu-main-area">
+              <div class="empty" id="fu-no-leads">
+                <div class="empty-icon">📋</div>
+                <div class="empty-title">No leads yet</div>
+                <div>Add leads in Pipeline first.</div>
               </div>
-            </div>
-            <button class="btn hidden" style="width:100%;margin-bottom:14px;" id="fu-generate-btn">✨ Write follow-up email</button>
-            <div id="fu-output" class="hidden">
-              <div class="output-box" id="fu-output-text"></div>
-              <div style="display:flex;gap:8px;margin-top:12px;">
-                <button class="btn btn-outline btn-sm" id="fu-copy-btn">Copy</button>
-                <button class="btn btn-outline btn-sm" id="fu-regen-btn">Regenerate</button>
+              <div id="fu-selected-card" class="glass-sm hidden" style="padding:16px;margin-bottom:14px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <div>
+                    <div style="font-weight:700;font-size:16px;" id="fu-sel-name"></div>
+                    <div style="color:var(--muted);font-size:13px;margin-top:3px;" id="fu-sel-meta"></div>
+                  </div>
+                  <span style="color:var(--accent);font-weight:700;font-family:'Syne',sans-serif;font-size:18px;" id="fu-sel-score"></span>
+                </div>
+              </div>
+              <button class="btn hidden" style="width:100%;" id="fu-generate-btn">✨ Write follow-up email</button>
+              <div id="fu-output" class="hidden">
+                <div class="output-box glass-sm" id="fu-output-text"></div>
+                <div style="display:flex;gap:8px;margin-top:12px;">
+                  <button class="btn btn-ghost btn-sm" id="fu-copy-btn">Copy</button>
+                  <button class="btn btn-ghost btn-sm" id="fu-regen-btn">Regenerate</button>
+                </div>
               </div>
             </div>
           </div>
         </div>
       </div>
-    </div>
 
-    <!-- QUALIFY AI -->
-    <div class="tab-panel" id="tab-qualify">
-      <div id="qa-locked" class="lock-screen hidden">
-        <div class="lock-icon">🔒</div>
-        <div class="lock-title">Growth plan required</div>
-        <div class="lock-sub">Qualify AI chatbot is available on Growth ($300/mo). Upgrade to score leads with BANT instantly.</div>
-        <div style="color:#6C63FF;font-size:14px;">Go to Billing tab to upgrade →</div>
-      </div>
-      <div id="qa-content" style="display:flex;flex-direction:column;height:calc(100vh - 180px);max-height:600px;">
-        <div style="font-weight:700;font-size:22px;margin-bottom:4px;">Qualify AI</div>
-        <div style="color:#6B6B8A;font-size:13px;margin-bottom:16px;">Describe a lead and get a BANT qualification score.</div>
-        <div id="chat-messages">
-          <div class="chat-bubble assistant">Hi! I'm Nimbus Qualify. Tell me about a lead and I'll help you score them using BANT — budget, authority, need, and timeline.</div>
+      <!-- QUALIFY AI -->
+      <div class="tab-panel" id="tab-qualify">
+        <div id="qa-locked" class="lock-screen hidden">
+          <div class="lock-icon">🔒</div>
+          <div class="lock-title">Growth plan required</div>
+          <div class="lock-sub">The BANT qualification chatbot is available on the Growth plan. Upgrade to score leads in seconds.</div>
+          <div class="lock-hint">Go to Billing to upgrade →</div>
         </div>
-        <div style="display:flex;gap:8px;">
-          <input id="chat-input" placeholder="Describe your lead…"
-            style="flex:1;background:#13131A;border:1px solid #1E1E2E;border-radius:8px;padding:10px 14px;color:#EAEAFF;font-size:14px;" />
-          <button class="btn" id="chat-send">Send</button>
+        <div id="qa-content" style="display:flex;flex-direction:column;height:calc(100vh - 200px);max-height:580px;">
+          <div class="section-title">Qualify AI</div>
+          <div class="section-sub">Describe a lead — get a BANT score and recommendation.</div>
+          <div id="chat-messages">
+            <div class="bubble assistant">Hi! I'm Nimbus Qualify. Tell me about a lead and I'll help you score them using BANT — budget, authority, need, and timeline.</div>
+          </div>
+          <div style="display:flex;gap:10px;">
+            <input id="chat-input" placeholder="Describe your lead…"
+              style="flex:1;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 16px;color:var(--text);font-size:14px;transition:border-color 0.2s;" />
+            <button class="btn" id="chat-send" style="padding:12px 20px;">Send</button>
+          </div>
         </div>
       </div>
-    </div>
 
-    <!-- BILLING -->
-    <div class="tab-panel" id="tab-billing">
-      <div style="font-weight:700;font-size:22px;margin-bottom:4px;">Billing</div>
-      <div style="color:#6B6B8A;font-size:13px;margin-bottom:24px;" id="billing-sub">Current plan: Starter</div>
-      <div class="plan-cards">
-        <div class="plan-card">
-          <div class="plan-name">Starter</div>
-          <div><span class="plan-price">$50</span><span class="plan-period">/mo</span></div>
-          <div class="plan-leads">100 leads/month</div>
-          <div class="plan-feature"><span style="color:#22C55E;">✓</span>Pipeline management</div>
-          <div class="plan-feature"><span style="color:#22C55E;">✓</span>Lead scoring</div>
-          <div class="plan-feature"><span style="color:#22C55E;">✓</span>Basic analytics</div>
-          <div class="plan-feature locked"><span>🔒</span>Follow-up AI</div>
-          <div class="plan-feature locked"><span>🔒</span>Qualify AI</div>
-          <button class="btn btn-outline" style="width:100%;margin-top:12px;" disabled id="starter-btn">Current plan</button>
+      <!-- BILLING -->
+      <div class="tab-panel" id="tab-billing">
+        <div class="section-title">Billing</div>
+        <div class="section-sub" id="billing-sub">Current plan: Starter</div>
+        <div class="plan-grid">
+          <div class="plan-card glass">
+            <div class="plan-name">Starter</div>
+            <div class="plan-price-row"><span class="plan-price">$50</span><span class="plan-period">/mo</span></div>
+            <div class="plan-leads">100 leads / month</div>
+            <div class="plan-feature"><span class="feat-icon" style="color:var(--success);">✓</span>Pipeline management</div>
+            <div class="plan-feature"><span class="feat-icon" style="color:var(--success);">✓</span>Lead scoring</div>
+            <div class="plan-feature"><span class="feat-icon" style="color:var(--success);">✓</span>Basic analytics</div>
+            <div class="plan-feature off"><span class="feat-icon">🔒</span>Follow-up AI</div>
+            <div class="plan-feature off"><span class="feat-icon">🔒</span>Qualify AI</div>
+            <button class="btn btn-ghost" style="width:100%;margin-top:20px;" disabled id="starter-btn">Current plan</button>
+          </div>
+          <div class="plan-card glass highlight">
+            <div class="plan-top-badge">MOST POPULAR</div>
+            <div class="plan-name">Growth</div>
+            <div class="plan-price-row"><span class="plan-price">$300</span><span class="plan-period">/mo</span></div>
+            <div class="plan-leads">10,000 leads / month</div>
+            <div class="plan-feature"><span class="feat-icon" style="color:var(--success);">✓</span>Everything in Starter</div>
+            <div class="plan-feature"><span class="feat-icon" style="color:var(--success);">✓</span>Follow-up AI</div>
+            <div class="plan-feature"><span class="feat-icon" style="color:var(--success);">✓</span>Qualify AI</div>
+            <div class="plan-feature"><span class="feat-icon" style="color:var(--success);">✓</span>Priority support</div>
+            <button class="btn" style="width:100%;margin-top:20px;" id="growth-btn">Upgrade to Growth</button>
+          </div>
+          <div class="plan-card glass">
+            <div class="plan-name">Enterprise</div>
+            <div class="plan-price-row"><span class="plan-price" style="font-size:24px;">Custom</span></div>
+            <div class="plan-leads">Unlimited leads</div>
+            <div class="plan-feature"><span class="feat-icon" style="color:var(--success);">✓</span>Everything in Growth</div>
+            <div class="plan-feature"><span class="feat-icon" style="color:var(--success);">✓</span>Dedicated onboarding</div>
+            <div class="plan-feature"><span class="feat-icon" style="color:var(--success);">✓</span>Custom integrations</div>
+            <div class="plan-feature"><span class="feat-icon" style="color:var(--success);">✓</span>SLA + account manager</div>
+            <button class="btn btn-ghost" style="width:100%;margin-top:20px;" id="enterprise-btn">Contact us</button>
+          </div>
         </div>
-        <div class="plan-card highlight">
-          <div class="plan-badge-top">MOST POPULAR</div>
-          <div class="plan-name">Growth</div>
-          <div><span class="plan-price">$300</span><span class="plan-period">/mo</span></div>
-          <div class="plan-leads">10,000 leads/month</div>
-          <div class="plan-feature"><span style="color:#22C55E;">✓</span>Everything in Starter</div>
-          <div class="plan-feature"><span style="color:#22C55E;">✓</span>Follow-up AI</div>
-          <div class="plan-feature"><span style="color:#22C55E;">✓</span>Qualify AI</div>
-          <div class="plan-feature"><span style="color:#22C55E;">✓</span>Priority support</div>
-          <button class="btn" style="width:100%;margin-top:12px;" id="growth-btn">Upgrade to Growth</button>
-        </div>
-        <div class="plan-card">
-          <div class="plan-name">Enterprise</div>
-          <div><span class="plan-price">Custom</span></div>
-          <div class="plan-leads">Unlimited leads</div>
-          <div class="plan-feature"><span style="color:#22C55E;">✓</span>Everything in Growth</div>
-          <div class="plan-feature"><span style="color:#22C55E;">✓</span>Dedicated onboarding</div>
-          <div class="plan-feature"><span style="color:#22C55E;">✓</span>Custom integrations</div>
-          <div class="plan-feature"><span style="color:#22C55E;">✓</span>SLA + account manager</div>
-          <button class="btn btn-outline" style="width:100%;margin-top:12px;" id="enterprise-btn">Contact us</button>
-        </div>
-      </div>
-      <div class="card" style="margin-top:24px;color:#6B6B8A;font-size:13px;">
-        Payments processed securely by Paddle. Cancel anytime. Lead caps reset on the 1st of each month.
+        <div class="billing-note glass-sm">Payments processed securely by Paddle. Cancel anytime. Lead caps reset on the 1st of each month.</div>
       </div>
     </div>
   </div>
@@ -268,15 +409,15 @@
 
 <!-- ADD LEAD MODAL -->
 <div id="modal-overlay">
-  <div id="modal-box">
-    <div style="display:flex;justify-content:space-between;margin-bottom:20px;">
-      <span style="font-weight:700;font-size:18px;">Add lead</span>
-      <button id="modal-close" style="background:none;border:none;color:#6B6B8A;font-size:22px;cursor:pointer;">×</button>
+  <div id="modal-box" class="glass">
+    <div class="modal-header">
+      <span class="modal-title">Add lead</span>
+      <button class="modal-close" id="modal-close">×</button>
     </div>
-    <div id="modal-cap-block" class="hidden" style="text-align:center;padding:24px 0;">
-      <div style="font-size:36px;margin-bottom:12px;">🚫</div>
-      <div style="font-weight:700;margin-bottom:8px;">Monthly cap reached</div>
-      <div style="color:#6B6B8A;font-size:14px;margin-bottom:20px;">You've used all your leads this month.<br/>Upgrade to Growth for 10,000 leads/month.</div>
+    <div id="modal-cap-block" class="hidden" style="text-align:center;padding:28px 0;">
+      <div style="font-size:40px;margin-bottom:16px;">🚫</div>
+      <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:18px;margin-bottom:10px;">Monthly cap reached</div>
+      <div style="color:var(--muted);font-size:14px;line-height:1.6;margin-bottom:24px;">You've used all your leads this month.<br/>Upgrade to Growth for 10,000 leads/month.</div>
       <button class="btn" id="modal-upgrade-btn">See upgrade options</button>
     </div>
     <div id="modal-form">
@@ -291,10 +432,10 @@
           <option>Email</option><option>Ad click</option><option>Referral</option><option>Manual</option>
         </select>
       </div>
-      <div class="field"><label>Notes</label><textarea id="lead-notes" rows="3"></textarea></div>
+      <div class="field" style="margin-bottom:24px;"><label>Notes</label><textarea id="lead-notes" rows="3"></textarea></div>
       <div id="lead-error" class="msg-error hidden"></div>
       <div style="display:flex;gap:10px;justify-content:flex-end;">
-        <button class="btn btn-outline" id="modal-cancel">Cancel</button>
+        <button class="btn btn-ghost" id="modal-cancel">Cancel</button>
         <button class="btn" id="modal-save">Add lead</button>
       </div>
     </div>
@@ -302,18 +443,89 @@
 </div>
 
 <script>
+// ── CONFIG ────────────────────────────────────────────────────
 const SUPABASE_URL      = "https://rnsdgomztwckhiwufoxp.supabase.co";
 const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJuc2Rnb216dHdja2hpd3Vmb3hwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIyMDgxODEsImV4cCI6MjA5Nzc4NDE4MX0.bEcyjHK6NZl6tdY2eq7VysjE4bWTjkAPn3ZDc4UtCs0";
 const PADDLE_CLIENT_TOKEN    = "live_4c15608cab3b3f711f6faf70e12";
 const PADDLE_GROWTH_PRICE_ID = "pri_01kvt5mgxr8mjc1a1e9cv8011x";
-
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-let currentUser    = null;
-let currentProfile = null;
-let fuLeads        = [];
-let fuSelected     = null;
-let authMode       = "signin";
+let currentUser = null, currentProfile = null, fuLeads = [], fuSelected = null, authMode = "signin";
+const chatHistory = [{role:"assistant",content:"Hi! I'm Nimbus Qualify. Tell me about a lead and I'll help you score them using BANT — budget, authority, need, and timeline."}];
+
+// ── THREE.JS BACKGROUND ───────────────────────────────────────
+(function initThree() {
+  const canvas = document.getElementById("bg-canvas");
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(innerWidth, innerHeight);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 100);
+  camera.position.z = 3;
+
+  // Star field
+  const starGeo = new THREE.BufferGeometry();
+  const starCount = 1800;
+  const starPos = new Float32Array(starCount * 3);
+  for (let i = 0; i < starCount * 3; i++) starPos[i] = (Math.random() - 0.5) * 40;
+  starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
+  const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.04, transparent: true, opacity: 0.6, sizeAttenuation: true });
+  scene.add(new THREE.Points(starGeo, starMat));
+
+  // Purple accent particles
+  const accGeo = new THREE.BufferGeometry();
+  const accCount = 400;
+  const accPos = new Float32Array(accCount * 3);
+  for (let i = 0; i < accCount * 3; i++) accPos[i] = (Math.random() - 0.5) * 20;
+  accGeo.setAttribute("position", new THREE.BufferAttribute(accPos, 3));
+  const accMat = new THREE.PointsMaterial({ color: 0x6C63FF, size: 0.08, transparent: true, opacity: 0.5,
+    sizeAttenuation: true, blending: THREE.AdditiveBlending, depthWrite: false });
+  const accPts = new THREE.Points(accGeo, accMat);
+  scene.add(accPts);
+
+  // Floating wireframe orbs
+  const orbGroup = new THREE.Group();
+  [1.4, 0.9, 0.6].forEach((r, i) => {
+    const geo = new THREE.IcosahedronGeometry(r, 1);
+    const mat = new THREE.MeshBasicMaterial({ color: 0x6C63FF, wireframe: true, transparent: true, opacity: 0.04 + i * 0.015 });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set((i - 1) * 3.5, (i % 2 === 0 ? 1 : -1) * 1.2, -2 - i);
+    mesh.userData.speed = { x: 0.0002 + i * 0.0001, y: 0.0003 + i * 0.0001 };
+    orbGroup.add(mesh);
+  });
+  scene.add(orbGroup);
+
+  // Mouse parallax
+  const mouse = { x: 0, y: 0 };
+  document.addEventListener("mousemove", e => {
+    mouse.x = (e.clientX / innerWidth - 0.5) * 0.3;
+    mouse.y = (e.clientY / innerHeight - 0.5) * 0.2;
+  });
+
+  let t = 0;
+  function animate() {
+    requestAnimationFrame(animate);
+    t += 0.0005;
+    accPts.rotation.y += 0.0003;
+    accPts.rotation.x += 0.0001;
+    orbGroup.children.forEach(m => {
+      m.rotation.x += m.userData.speed.x;
+      m.rotation.y += m.userData.speed.y;
+    });
+    camera.position.x += (mouse.x - camera.position.x) * 0.03;
+    camera.position.y += (-mouse.y - camera.position.y) * 0.03;
+    camera.lookAt(0, 0, 0);
+    renderer.render(scene, camera);
+  }
+  animate();
+
+  window.addEventListener("resize", () => {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+  });
+})();
 
 // ── HELPERS ───────────────────────────────────────────────────
 const $ = id => document.getElementById(id);
@@ -322,75 +534,59 @@ const hide = id => $(id).classList.add("hidden");
 const setText = (id, t) => $(id).textContent = t;
 
 function showScreen(name) {
-  hide("boot-screen"); hide("auth-screen"); hide("app-screen");
-  show(name + "-screen");
+  ["boot","auth","app"].forEach(s => {
+    const el = $(s + "-screen");
+    if (el) el.classList.add("hidden");
+  });
+  const target = $(name + "-screen");
+  if (target) target.classList.remove("hidden");
 }
 
 // ── PROFILE ───────────────────────────────────────────────────
 async function fetchProfile(uid) {
   const { data } = await sb.from("profiles").select("*").eq("id", uid).single();
   currentProfile = data;
-  updateCapBar();
-  updateNav();
-  updateBillingUI();
-  updateAIGates();
+  updateCapBar(); updateNav(); updateBillingUI(); updateAIGates();
 }
 
 function updateNav() {
-  const p = currentProfile;
-  $("nav-plan").textContent = (p?.plan || "starter").toUpperCase();
+  const plan = currentProfile?.plan || "starter";
+  $("nav-plan").textContent = plan.toUpperCase();
   $("nav-email").textContent = currentUser?.email || "";
 }
 
-// ── LEAD CAP BAR ──────────────────────────────────────────────
 function updateCapBar() {
-  const p    = currentProfile;
-  const used = p?.monthly_leads_used || 0;
-  const cap  = p?.lead_cap || 100;
-  const pct  = Math.min(100, (used / cap) * 100);
-  const atLimit   = used >= cap;
-  const nearLimit = pct >= 80 && !atLimit;
-
-  $("cap-label").textContent = `${used} / ${cap}`;
-  $("cap-label").style.color = atLimit ? "#EF4444" : nearLimit ? "#F59E0B" : "#EAEAFF";
-  $("cap-fill").style.width  = pct + "%";
-  $("cap-fill").style.background = atLimit ? "#EF4444" : nearLimit ? "#F59E0B" : "#6C63FF";
-  $("cap-bar").style.borderColor  = atLimit ? "#EF4444" : nearLimit ? "#F59E0B" : "#1E1E2E";
-
+  const p = currentProfile, used = p?.monthly_leads_used || 0, cap = p?.lead_cap || 100;
+  const pct = Math.min(100, (used / cap) * 100);
+  const atLimit = used >= cap, nearLimit = pct >= 80 && !atLimit;
+  setText("cap-label", `${used} / ${cap}`);
+  $("cap-label").style.color = atLimit ? "var(--danger)" : nearLimit ? "var(--warning)" : "var(--text)";
+  $("cap-fill").style.width = pct + "%";
+  $("cap-fill").style.background = atLimit ? "var(--danger)" : nearLimit ? "var(--warning)" : "var(--accent)";
+  $("cap-fill").style.boxShadow = atLimit ? "0 0 8px rgba(239,68,68,0.5)" : nearLimit ? "0 0 8px rgba(245,158,11,0.5)" : "0 0 8px var(--accent-glow)";
+  $("cap-bar").style.borderColor = atLimit ? "rgba(239,68,68,0.4)" : nearLimit ? "rgba(245,158,11,0.4)" : "var(--border)";
   const msg = $("cap-msg");
-  if (atLimit)   { msg.textContent = "⚠ Lead cap reached — upgrade to Growth for 10,000 leads/month."; msg.style.color = "#EF4444"; }
-  else if (nearLimit) { msg.textContent = "Almost at your limit — consider upgrading soon."; msg.style.color = "#F59E0B"; }
-  else           { msg.textContent = ""; }
-
-  $("add-lead-btn").style.opacity = atLimit ? "0.5" : "1";
+  if (atLimit) { msg.textContent = "⚠ Lead cap reached — upgrade to Growth for 10,000 leads/month."; msg.style.color = "var(--danger)"; }
+  else if (nearLimit) { msg.textContent = "Almost at your limit — consider upgrading soon."; msg.style.color = "var(--warning)"; }
+  else msg.textContent = "";
+  $("add-lead-btn").style.opacity = atLimit ? "0.4" : "1";
 }
 
-// ── AI GATES ─────────────────────────────────────────────────
 function updateAIGates() {
-  const isGrowth = currentProfile?.plan === "growth" || currentProfile?.plan === "enterprise";
-  if (isGrowth) {
-    hide("fu-locked"); show("fu-content");
-    hide("qa-locked"); show("qa-content");
-  } else {
-    show("fu-locked"); hide("fu-content");
-    show("qa-locked"); hide("qa-content");
-  }
+  const g = currentProfile?.plan === "growth" || currentProfile?.plan === "enterprise";
+  g ? (hide("fu-locked"), show("fu-content")) : (show("fu-locked"), hide("fu-content"));
+  g ? (hide("qa-locked"), show("qa-content")) : (show("qa-locked"), hide("qa-content"));
 }
 
-// ── BILLING UI ────────────────────────────────────────────────
 function updateBillingUI() {
-  const p = currentProfile;
-  const plan = p?.plan || "starter";
-  $("billing-sub").textContent = `Current plan: ${plan.charAt(0).toUpperCase() + plan.slice(1)} · ${p?.monthly_leads_used||0} of ${p?.lead_cap||100} leads used this month`;
+  const p = currentProfile, plan = p?.plan || "starter";
+  $("billing-sub").textContent = `Current plan: ${plan.charAt(0).toUpperCase()+plan.slice(1)} · ${p?.monthly_leads_used||0} of ${p?.lead_cap||100} leads used this month`;
   if (plan === "growth" || plan === "enterprise") {
-    $("growth-btn").textContent = "Current plan";
-    $("growth-btn").disabled = true;
-    $("starter-btn").disabled = false;
-    $("starter-btn").textContent = "Downgrade";
+    $("growth-btn").textContent = "Current plan"; $("growth-btn").disabled = true;
   }
 }
 
-// ── TAB SWITCHING ─────────────────────────────────────────────
+// ── TABS ──────────────────────────────────────────────────────
 document.querySelectorAll(".nav-tab").forEach(btn => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".nav-tab").forEach(b => b.classList.remove("active"));
@@ -405,49 +601,44 @@ document.querySelectorAll(".nav-tab").forEach(btn => {
 async function loadLeads() {
   const { data } = await sb.from("leads").select("*").order("created_at", { ascending: false });
   const leads = data || [];
-  setText("lead-count", `${leads.length} leads total`);
+  setText("lead-count", `${leads.length} lead${leads.length !== 1 ? "s" : ""} total`);
   const list = $("leads-list");
-  if (leads.length === 0) {
-    list.innerHTML = `<div style="text-align:center;padding:48px;color:#6B6B8A;"><div style="font-size:40px;margin-bottom:12px;">📋</div><div style="font-weight:600;color:#EAEAFF;margin-bottom:6px;">No leads yet</div><div style="font-size:14px;">Add your first lead to get started.</div></div>`;
+  if (!leads.length) {
+    list.innerHTML = `<div class="empty"><div class="empty-icon">📋</div><div class="empty-title">No leads yet</div><div>Add your first lead to get started.</div></div>`;
     return;
   }
   list.innerHTML = leads.map(l => {
     const sc = l.score >= 70 ? "#22C55E" : l.score >= 40 ? "#F59E0B" : "#EF4444";
-    const stc = l.status === "hot" ? "#EF4444" : l.status === "warm" ? "#F59E0B" : "#6B6B8A";
-    return `<div class="card lead-row" style="margin-bottom:8px;">
+    const stBg = l.status === "hot" ? "rgba(239,68,68,0.12)" : l.status === "warm" ? "rgba(245,158,11,0.12)" : "rgba(255,255,255,0.06)";
+    const stC  = l.status === "hot" ? "#EF4444" : l.status === "warm" ? "#F59E0B" : "rgba(232,232,240,0.5)";
+    return `<div class="lead-row glass-sm">
       <div class="lead-avatar">${(l.name||"?").charAt(0).toUpperCase()}</div>
       <div class="lead-info"><div class="lead-name">${l.name}</div><div class="lead-sub">${l.company||l.email||"—"}</div></div>
       <div class="lead-meta">
-        <span class="status-pill" style="background:${stc}22;color:${stc};">${l.status}</span>
-        <span style="font-weight:700;color:${sc};">${l.score}</span>
-        <span>${l.channel||"—"}</span>
-        <span>${l.country||""}</span>
+        <span class="status-pill" style="background:${stBg};color:${stC};">${(l.status||"cold").toUpperCase()}</span>
+        <span class="score-num" style="color:${sc};">${l.score}</span>
+        <span class="meta-tag">${l.channel||"—"}</span>
+        <span class="meta-tag">${l.country||""}</span>
       </div>
     </div>`;
   }).join("");
 }
 
-// ── ADD LEAD MODAL ────────────────────────────────────────────
+// ── MODAL ─────────────────────────────────────────────────────
 $("add-lead-btn").addEventListener("click", () => {
   const atCap = (currentProfile?.monthly_leads_used||0) >= (currentProfile?.lead_cap||100);
-  if (atCap) { show("modal-cap-block"); hide("modal-form"); }
-  else       { hide("modal-cap-block"); show("modal-form"); }
+  atCap ? (show("modal-cap-block"), hide("modal-form")) : (hide("modal-cap-block"), show("modal-form"));
   hide("lead-error");
   ["lead-name","lead-email","lead-company","lead-country","lead-notes"].forEach(id => $(id).value = "");
   $("modal-overlay").classList.add("open");
 });
-
 const closeModal = () => $("modal-overlay").classList.remove("open");
 $("modal-close").addEventListener("click", closeModal);
 $("modal-cancel").addEventListener("click", closeModal);
-$("modal-upgrade-btn").addEventListener("click", () => {
-  closeModal();
-  document.querySelector('[data-tab="billing"]').click();
-});
-
+$("modal-upgrade-btn").addEventListener("click", () => { closeModal(); document.querySelector('[data-tab="billing"]').click(); });
 $("modal-save").addEventListener("click", async () => {
   const name = $("lead-name").value.trim();
-  if (!name) { show("lead-error"); setText("lead-error","Name is required"); return; }
+  if (!name) { show("lead-error"); setText("lead-error", "Name is required"); return; }
   $("modal-save").textContent = "Saving…"; $("modal-save").disabled = true;
   const { error } = await sb.from("leads").insert({
     name, email: $("lead-email").value, company: $("lead-company").value,
@@ -457,9 +648,7 @@ $("modal-save").addEventListener("click", async () => {
   });
   $("modal-save").textContent = "Add lead"; $("modal-save").disabled = false;
   if (error) { show("lead-error"); setText("lead-error", error.message); return; }
-  closeModal();
-  await loadLeads();
-  await fetchProfile(currentUser.id);
+  closeModal(); await loadLeads(); await fetchProfile(currentUser.id);
 });
 
 // ── FOLLOW-UP AI ──────────────────────────────────────────────
@@ -467,174 +656,151 @@ async function loadFULeads() {
   const { data } = await sb.from("leads").select("id,name,company,country,channel,score,notes").order("created_at",{ascending:false}).limit(30);
   fuLeads = data || [];
   const sidebar = $("fu-lead-list");
-  if (fuLeads.length === 0) { sidebar.innerHTML = ""; show("fu-no-leads"); hide("fu-generate-btn"); return; }
+  if (!fuLeads.length) { sidebar.innerHTML = ""; show("fu-no-leads"); hide("fu-generate-btn"); return; }
   hide("fu-no-leads");
-  sidebar.innerHTML = fuLeads.map((l,i) => `<div class="fu-lead-item${i===0?' selected':''}" data-id="${l.id}">${'<div style="font-weight:600;font-size:14px;">'+l.name+'</div><div style="color:#6B6B8A;font-size:12px;">'+(l.company||"—")+"</div>"}</div>`).join("");
-  sidebar.querySelectorAll(".fu-lead-item").forEach(el => {
+  sidebar.innerHTML = fuLeads.map((l,i) =>
+    `<div class="fu-item${i===0?" active":""}" data-id="${l.id}">
+      <div style="font-weight:600;font-size:14px;">${l.name}</div>
+      <div style="color:var(--muted);font-size:12px;margin-top:2px;">${l.company||"—"}</div>
+    </div>`
+  ).join("");
+  sidebar.querySelectorAll(".fu-item").forEach(el => {
     el.addEventListener("click", () => {
-      sidebar.querySelectorAll(".fu-lead-item").forEach(e => e.classList.remove("selected"));
-      el.classList.add("selected");
+      sidebar.querySelectorAll(".fu-item").forEach(e => e.classList.remove("active"));
+      el.classList.add("active");
       fuSelected = fuLeads.find(l => l.id === el.dataset.id);
-      updateFUSelected();
+      updateFUSel();
     });
   });
-  fuSelected = fuLeads[0];
-  updateFUSelected();
+  fuSelected = fuLeads[0]; updateFUSel();
 }
 
-function updateFUSelected() {
+function updateFUSel() {
   if (!fuSelected) return;
-  show("fu-selected-info"); show("fu-generate-btn"); hide("fu-output");
+  show("fu-selected-card"); show("fu-generate-btn"); hide("fu-output");
   setText("fu-sel-name", fuSelected.name);
   setText("fu-sel-meta", [fuSelected.company, fuSelected.country, fuSelected.channel].filter(Boolean).join(" · "));
   setText("fu-sel-score", `${fuSelected.score}/100`);
 }
 
-async function generateFollowUp() {
+async function genFollowUp() {
   if (!fuSelected) return;
   $("fu-generate-btn").textContent = "Generating…"; $("fu-generate-btn").disabled = true;
   hide("fu-output");
   try {
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "claude-sonnet-4-6", max_tokens: 600,
-        messages: [{ role: "user", content: `Write a short personalised B2B follow-up email for this lead:\nName: ${fuSelected.name}\nCompany: ${fuSelected.company||"unknown"}\nCountry: ${fuSelected.country||"unknown"}\nChannel: ${fuSelected.channel||"unknown"}\nScore: ${fuSelected.score}/100\nNotes: ${fuSelected.notes||"none"}\n\nTone: professional but warm. Max 120 words. Include subject line.` }],
+    const res = await fetch("https://rnsdgomztwckhiwufoxp.supabase.co/functions/v1/claude-proxy", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({ model:"claude-sonnet-4-6", max_tokens:600,
+        messages:[{role:"user",content:`Write a short personalised B2B follow-up email for this lead:\nName: ${fuSelected.name}\nCompany: ${fuSelected.company||"unknown"}\nCountry: ${fuSelected.country||"unknown"}\nChannel: ${fuSelected.channel||"unknown"}\nScore: ${fuSelected.score}/100\nNotes: ${fuSelected.notes||"none"}\n\nTone: professional but warm. Max 120 words. Include subject line.`}]
       }),
     });
     const d = await res.json();
-    $("fu-output-text").textContent = d.content?.[0]?.text || "Error generating email.";
+    $("fu-output-text").textContent = d.content?.[0]?.text || "Error generating.";
     show("fu-output");
   } catch(e) { $("fu-output-text").textContent = "Network error — try again."; show("fu-output"); }
   $("fu-generate-btn").textContent = "✨ Write follow-up email"; $("fu-generate-btn").disabled = false;
 }
-
-$("fu-generate-btn").addEventListener("click", generateFollowUp);
-$("fu-regen-btn").addEventListener("click", generateFollowUp);
+$("fu-generate-btn").addEventListener("click", genFollowUp);
+$("fu-regen-btn").addEventListener("click", genFollowUp);
 $("fu-copy-btn").addEventListener("click", () => navigator.clipboard.writeText($("fu-output-text").textContent));
 
 // ── QUALIFY AI ────────────────────────────────────────────────
-const chatHistory = [{ role:"assistant", content:"Hi! I'm Nimbus Qualify. Tell me about a lead and I'll help you score them using BANT — budget, authority, need, and timeline." }];
-
 function addBubble(role, text) {
-  const div = document.createElement("div");
-  div.className = `chat-bubble ${role}`;
-  div.textContent = text;
-  $("chat-messages").appendChild(div);
-  div.scrollIntoView({ behavior: "smooth" });
+  const d = document.createElement("div");
+  d.className = `bubble ${role}`; d.textContent = text;
+  $("chat-messages").appendChild(d);
+  d.scrollIntoView({ behavior:"smooth" });
 }
-
 async function sendChat() {
-  const input = $("chat-input").value.trim();
-  if (!input) return;
-  $("chat-input").value = "";
-  $("chat-send").disabled = true;
-  addBubble("user", input);
-  chatHistory.push({ role: "user", content: input });
-
+  const txt = $("chat-input").value.trim(); if (!txt) return;
+  $("chat-input").value = ""; $("chat-send").disabled = true;
+  addBubble("user", txt); chatHistory.push({role:"user",content:txt});
   const thinking = document.createElement("div");
-  thinking.className = "chat-bubble assistant"; thinking.textContent = "Thinking…";
+  thinking.className = "bubble assistant"; thinking.textContent = "Thinking…";
   $("chat-messages").appendChild(thinking);
-
   try {
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "claude-sonnet-4-6", max_tokens: 400,
-        system: "You are Nimbus Qualify, a B2B sales qualification assistant. Help qualify leads using BANT (Budget, Authority, Need, Timeline). Ask focused questions one at a time, then give a score out of 10 with a short recommendation. Be concise.",
-        messages: chatHistory,
+    const res = await fetch("https://rnsdgomztwckhiwufoxp.supabase.co/functions/v1/claude-proxy", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({ model:"claude-sonnet-4-6", max_tokens:400,
+        system:"You are Nimbus Qualify, a B2B sales qualification assistant. Help qualify leads using BANT (Budget, Authority, Need, Timeline). Ask focused questions one at a time, then give a score out of 10 with a short recommendation. Be concise.",
+        messages: chatHistory
       }),
     });
     const d = await res.json();
     const reply = d.content?.[0]?.text || "Something went wrong.";
-    thinking.textContent = reply;
-    chatHistory.push({ role: "assistant", content: reply });
+    thinking.textContent = reply; chatHistory.push({role:"assistant",content:reply});
   } catch(e) { thinking.textContent = "Network error — try again."; }
-  $("chat-send").disabled = false;
-  $("chat-input").focus();
+  $("chat-send").disabled = false; $("chat-input").focus();
 }
-
 $("chat-send").addEventListener("click", sendChat);
 $("chat-input").addEventListener("keydown", e => { if (e.key === "Enter") sendChat(); });
+$("chat-input").addEventListener("focus", e => { e.target.style.borderColor = "rgba(108,99,255,0.5)"; });
+$("chat-input").addEventListener("blur", e => { e.target.style.borderColor = "var(--border)"; });
 
-// ── PADDLE CHECKOUT ───────────────────────────────────────────
+// ── PADDLE ────────────────────────────────────────────────────
 function launchPaddle() {
   $("growth-btn").textContent = "Loading…"; $("growth-btn").disabled = true;
   const open = () => {
     window.Paddle.Initialize({ token: PADDLE_CLIENT_TOKEN });
     window.Paddle.Checkout.open({
-      items: [{ priceId: PADDLE_GROWTH_PRICE_ID, quantity: 1 }],
-      customData: { supabase_user_id: currentUser.id },
-      customer: { email: currentUser.email },
-      successUrl: window.location.href,
+      items:[{priceId:PADDLE_GROWTH_PRICE_ID,quantity:1}],
+      customData:{supabase_user_id:currentUser.id},
+      customer:{email:currentUser.email},
+      successUrl:window.location.href,
     });
     $("growth-btn").textContent = "Upgrade to Growth"; $("growth-btn").disabled = false;
   };
-  if (!window.Paddle) {
-    const s = document.createElement("script");
-    s.src = "https://cdn.paddle.com/paddle/v2/paddle.js";
-    s.onload = open; document.head.appendChild(s);
-  } else { open(); }
+  if (!window.Paddle) { const s = document.createElement("script"); s.src = "https://cdn.paddle.com/paddle/v2/paddle.js"; s.onload = open; document.head.appendChild(s); }
+  else open();
 }
-
 $("growth-btn").addEventListener("click", launchPaddle);
 $("enterprise-btn").addEventListener("click", () => window.location.href = "mailto:hello@nimbus.ai");
 
 // ── AUTH ──────────────────────────────────────────────────────
 function setAuthMode(mode) {
   authMode = mode;
-  $("auth-subtitle").textContent = mode === "signup" ? "Create your account" : "Sign in to your account";
-  $("auth-submit").textContent   = mode === "signup" ? "Create account" : "Sign in";
-  $("auth-toggle").textContent   = mode === "signup" ? "Sign in" : "Sign up";
-  $("auth-toggle-text").textContent = mode === "signup" ? "Already have an account? " : "No account? ";
+  setText("auth-subtitle", mode === "signup" ? "Create your account" : "Sign in to your account");
+  setText("auth-submit", mode === "signup" ? "Create account" : "Sign in");
+  setText("auth-toggle", mode === "signup" ? "Sign in" : "Sign up");
+  setText("auth-toggle-text", mode === "signup" ? "Already have an account? " : "No account? ");
   mode === "signup" ? show("name-field") : hide("name-field");
   hide("auth-error"); hide("auth-success");
 }
-
 $("auth-toggle").addEventListener("click", e => { e.preventDefault(); setAuthMode(authMode === "signin" ? "signup" : "signin"); });
-
 $("auth-submit").addEventListener("click", async () => {
-  const email = $("auth-email").value.trim();
-  const password = $("auth-password").value;
+  const email = $("auth-email").value.trim(), password = $("auth-password").value;
   hide("auth-error"); hide("auth-success");
   $("auth-submit").textContent = "…"; $("auth-submit").disabled = true;
-
   if (authMode === "signup") {
     const name = $("auth-name").value.trim();
-    const { error } = await sb.auth.signUp({ email, password, options: { data: { name } } });
-    if (error) { show("auth-error"); setText("auth-error", error.message); }
-    else { show("auth-success"); setText("auth-success", "Check your email to confirm, then sign in."); }
+    const { error } = await sb.auth.signUp({ email, password, options:{ data:{name} } });
+    error ? (show("auth-error"), setText("auth-error", error.message)) : (show("auth-success"), setText("auth-success", "Check your email to confirm, then sign in."));
   } else {
     const { data, error } = await sb.auth.signInWithPassword({ email, password });
-    if (error) { show("auth-error"); setText("auth-error", error.message); }
-    else { await bootApp(data.user); }
+    error ? (show("auth-error"), setText("auth-error", error.message)) : bootApp(data.user);
   }
   $("auth-submit").textContent = authMode === "signup" ? "Create account" : "Sign in";
   $("auth-submit").disabled = false;
 });
-
 $("auth-password").addEventListener("keydown", e => { if (e.key === "Enter") $("auth-submit").click(); });
-
 $("signout-btn").addEventListener("click", async () => {
-  await sb.auth.signOut();
-  currentUser = null; currentProfile = null;
+  await sb.auth.signOut(); currentUser = null; currentProfile = null;
   showScreen("auth"); setAuthMode("signin");
 });
 
 // ── BOOT ──────────────────────────────────────────────────────
 async function bootApp(user) {
-  currentUser = user;
-  showScreen("app");
-  $("nav-email").textContent = user.email;
+  currentUser = user; showScreen("app");
+  setText("nav-email", user.email);
   await fetchProfile(user.id);
   await loadLeads();
 }
 
 (async () => {
-  const { data: { session } } = await sb.auth.getSession();
-  if (session?.user) { await bootApp(session.user); }
-  else { showScreen("auth"); }
-
+  const { data:{ session } } = await sb.auth.getSession();
+  setTimeout(() => document.getElementById("loader").classList.add("fade"), 1800);
+  if (session?.user) await bootApp(session.user);
+  else showScreen("auth");
   sb.auth.onAuthStateChange(async (_, session) => {
     if (session?.user && !currentUser) await bootApp(session.user);
   });
