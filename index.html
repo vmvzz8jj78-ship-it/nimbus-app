@@ -334,6 +334,8 @@
                 <div style="display:flex;gap:8px;margin-top:12px;">
                   <button class="btn btn-ghost btn-sm" id="fu-copy-btn">Copy</button>
                   <button class="btn btn-ghost btn-sm" id="fu-regen-btn">Regenerate</button>
+                  <button class="btn btn-sm" id="fu-send-btn" style="background:var(--success);">&#128231; Send email</button>
+                  <span id="fu-send-status" style="font-size:12px;color:var(--muted);margin-left:4px;"></span>
                 </div>
               </div>
             </div>
@@ -703,6 +705,58 @@ async function genFollowUp() {
 $("fu-generate-btn").addEventListener("click", genFollowUp);
 $("fu-regen-btn").addEventListener("click", genFollowUp);
 $("fu-copy-btn").addEventListener("click", () => navigator.clipboard.writeText($("fu-output-text").textContent));
+
+async function sendFollowUpEmail() {
+  if (!fuSelected || !fuSelected.email) {
+    setText("fu-send-status", "No email address for this lead");
+    return;
+  }
+  const emailText = $("fu-output-text").textContent;
+  if (!emailText) return;
+
+  // Parse subject from generated email
+  const lines = emailText.split("\n");
+  let subject = "Following up";
+  let body = emailText;
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].toLowerCase().startsWith("subject:")) {
+      subject = lines[i].replace(/^subject:\s*/i, "").trim();
+      body = lines.slice(i + 1).join("\n").trim();
+      break;
+    }
+  }
+
+  $("fu-send-btn").textContent = "Sending…";
+  $("fu-send-btn").disabled = true;
+  setText("fu-send-status", "");
+
+  try {
+    const res = await fetch("https://rnsdgomztwckhiwufoxp.supabase.co/functions/v1/send-email", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        to: fuSelected.email,
+        subject: subject,
+        body: body,
+        from_name: "Nimbus",
+      }),
+    });
+    const d = await res.json();
+    if (d.success) {
+      $("fu-send-btn").textContent = "✓ Sent!";
+      setText("fu-send-status", "Email delivered to " + fuSelected.email);
+      $("fu-send-btn").style.background = "var(--success)";
+    } else {
+      $("fu-send-btn").textContent = "📧 Send email";
+      setText("fu-send-status", "Failed: " + JSON.stringify(d.error));
+    }
+  } catch(e) {
+    $("fu-send-btn").textContent = "📧 Send email";
+    setText("fu-send-status", "Network error");
+  }
+  $("fu-send-btn").disabled = false;
+}
+$("fu-send-btn").addEventListener("click", sendFollowUpEmail);
 
 // ── QUALIFY AI ────────────────────────────────────────────────
 function addBubble(role, text) {
