@@ -202,6 +202,21 @@
     .feat-icon { flex-shrink: 0; margin-top: 1px; }
     .billing-note { margin-top: 24px; padding: 16px 20px; color: var(--muted); font-size: 13px; }
 
+    /* Outreach log */
+    .outreach-empty { text-align:center; padding: 60px 0; color: var(--muted); }
+    .outreach-row { display: grid; grid-template-columns: 1fr 2fr 1fr auto; gap: 12px; align-items: center;
+      padding: 14px 18px; border-bottom: 1px solid var(--border); font-size: 13px; }
+    .outreach-row:last-child { border-bottom: none; }
+    .outreach-row:hover { background: var(--surface-hover); }
+    .outreach-header { font-size: 10px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted);
+      padding: 10px 18px; border-bottom: 1px solid var(--border); display:grid;
+      grid-template-columns: 1fr 2fr 1fr auto; gap:12px; }
+    .or-to { font-weight: 600; }
+    .or-subject { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .or-ts { color: var(--muted); font-size: 11px; }
+    .or-badge { font-size: 10px; padding: 2px 8px; border-radius: 20px; background: rgba(34,197,94,0.15);
+      color: var(--success); font-weight: 700; letter-spacing: 0.05em; white-space:nowrap; }
+
     /* EMPTY STATE */
     .empty { text-align: center; padding: 56px 20px; color: var(--muted); }
     .empty-icon { font-size: 44px; margin-bottom: 16px; opacity: 0.6; }
@@ -269,6 +284,8 @@
           <button class="nav-tab active" data-tab="pipeline">Pipeline</button>
           <button class="nav-tab" data-tab="followup">Follow-up AI</button>
           <button class="nav-tab" data-tab="qualify">Qualify AI</button>
+          <button class="nav-tab" data-tab="outreach">Outreach</button>
+          <button class="nav-tab" data-tab="capture">Lead Capture</button>
           <button class="nav-tab" data-tab="billing">Billing</button>
         </div>
       </div>
@@ -405,6 +422,41 @@
         </div>
         <div class="billing-note glass-sm">Payments processed securely by Paddle. Cancel anytime. Lead caps reset on the 1st of each month.</div>
       </div>
+
+      <!-- OUTREACH TAB -->
+      <div class="tab-panel" id="tab-outreach">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+          <div>
+            <div class="section-title">Outreach History</div>
+            <div class="section-sub" id="outreach-sub">Emails sent via Follow-up AI</div>
+          </div>
+          <button class="btn btn-ghost btn-sm" id="outreach-refresh-btn">↻ Refresh</button>
+        </div>
+        <div id="outreach-list"></div>
+      </div>
+
+      <!-- LEAD CAPTURE TAB -->
+      <div class="tab-panel" id="tab-capture">
+        <div class="section-title">Lead Capture Form</div>
+        <div class="section-sub">Share a public form that sends leads directly into your pipeline.</div>
+        <div style="margin-top:24px;display:flex;flex-direction:column;gap:16px;max-width:560px;">
+          <div class="glass-sm" style="padding:20px;">
+            <div style="font-size:12px;color:var(--muted);letter-spacing:0.06em;text-transform:uppercase;margin-bottom:10px;">Your capture form URL</div>
+            <div style="display:flex;gap:10px;align-items:center;">
+              <input id="capture-url-input" readonly style="flex:1;background:rgba(255,255,255,0.04);border:1px solid var(--border);border-radius:8px;padding:10px 14px;color:var(--text);font-size:13px;" />
+              <button class="btn btn-sm" id="capture-copy-btn">Copy</button>
+            </div>
+            <div style="margin-top:12px;font-size:12px;color:var(--muted);">Leads submitted via this form appear instantly in your Pipeline.</div>
+          </div>
+          <div class="glass-sm" style="padding:20px;">
+            <div style="font-size:12px;color:var(--muted);letter-spacing:0.06em;text-transform:uppercase;margin-bottom:10px;">Embed snippet</div>
+            <textarea id="capture-embed-input" readonly rows="4" style="width:100%;background:rgba(255,255,255,0.04);border:1px solid var(--border);border-radius:8px;padding:10px 14px;color:var(--text);font-size:12px;font-family:monospace;resize:none;"></textarea>
+            <button class="btn btn-ghost btn-sm" style="margin-top:10px;" id="capture-embed-copy-btn">Copy embed code</button>
+          </div>
+          <a id="capture-preview-link" href="#" target="_blank" class="btn btn-ghost" style="text-align:center;">Preview form ↗</a>
+        </div>
+      </div>
+
     </div>
   </div>
 </div>
@@ -596,6 +648,8 @@ document.querySelectorAll(".nav-tab").forEach(btn => {
     btn.classList.add("active");
     $("tab-" + btn.dataset.tab).classList.add("active");
     if (btn.dataset.tab === "followup") loadFULeads();
+    if (btn.dataset.tab === "outreach") loadOutreach();
+    if (btn.dataset.tab === "capture") setupCaptureTab();
   });
 });
 
@@ -655,7 +709,7 @@ $("modal-save").addEventListener("click", async () => {
 
 // ── FOLLOW-UP AI ──────────────────────────────────────────────
 async function loadFULeads() {
-  const { data } = await sb.from("leads").select("id,name,company,country,channel,score,notes").order("created_at",{ascending:false}).limit(30);
+  const { data } = await sb.from("leads").select("*").order("created_at",{ascending:false}).limit(30);
   fuLeads = data || [];
   const sidebar = $("fu-lead-list");
   if (!fuLeads.length) { sidebar.innerHTML = ""; show("fu-no-leads"); hide("fu-generate-btn"); return; }
@@ -693,7 +747,7 @@ async function genFollowUp() {
     const res = await fetch("https://rnsdgomztwckhiwufoxp.supabase.co/functions/v1/claude-proxy", {
       method:"POST", headers:{"Content-Type":"application/json"},
       body: JSON.stringify({ model:"claude-sonnet-4-6", max_tokens:600,
-        messages:[{role:"user",content:`Write a short personalised B2B follow-up email for this lead:\nName: ${fuSelected.name}\nCompany: ${fuSelected.company||"unknown"}\nCountry: ${fuSelected.country||"unknown"}\nChannel: ${fuSelected.channel||"unknown"}\nScore: ${fuSelected.score}/100\nNotes: ${fuSelected.notes||"none"}\n\nTone: professional but warm. Max 120 words. Include subject line.`}]
+        messages:[{role:"user",content:`Write a short personalised B2B follow-up email for this lead:\nName: ${fuSelected.name}\nCompany: ${fuSelected.company||"their company"}\nCountry: ${fuSelected.country||"unknown"}\nChannel: ${fuSelected.channel||"unknown"}\nScore: ${fuSelected.score}/100\nNotes: ${fuSelected.notes||"none"}\n\nRules:\n- The very first line MUST be "Subject: <subject line here>" with no other text before it\n- After the subject line leave one blank line then write the email body\n- Do NOT use asterisks or markdown formatting anywhere in the email\n- Sign off as "The Nimbus Team" - never use [Your Name] or any placeholder\n- Mention the company name (${fuSelected.company||"their company"}) naturally in the body\n- Tone: professional but warm\n- Max 120 words total (excluding subject line)`}]
       }),
     });
     const d = await res.json();
@@ -746,6 +800,16 @@ async function sendFollowUpEmail() {
       $("fu-send-btn").textContent = "✓ Sent!";
       setText("fu-send-status", "Email delivered to " + fuSelected.email);
       $("fu-send-btn").style.background = "var(--success)";
+      // Log to email_logs
+      await sb.from("email_logs").insert({
+        user_id: currentUser.id,
+        lead_id: fuSelected.id,
+        to_email: fuSelected.email,
+        to_name: fuSelected.name,
+        subject: subject,
+        body: body,
+        status: "sent"
+      });
     } else {
       $("fu-send-btn").textContent = "📧 Send email";
       setText("fu-send-status", "Failed: " + JSON.stringify(d.error));
@@ -757,6 +821,57 @@ async function sendFollowUpEmail() {
   $("fu-send-btn").disabled = false;
 }
 $("fu-send-btn").addEventListener("click", sendFollowUpEmail);
+// ── OUTREACH HISTORY ─────────────────────────────────────────
+async function loadOutreach() {
+  const list = $("outreach-list");
+  list.innerHTML = `<div style="text-align:center;padding:40px;color:var(--muted);font-size:13px;">Loading…</div>`;
+  const { data, error } = await sb.from("email_logs")
+    .select("*").order("created_at", { ascending: false }).limit(100);
+  if (error || !data || data.length === 0) {
+    list.innerHTML = `<div class="outreach-empty"><div style="font-size:40px;margin-bottom:14px;">📭</div><div style="font-weight:600;margin-bottom:6px;">No emails sent yet</div><div style="font-size:13px;">Send a follow-up from the Follow-up AI tab and it'll appear here.</div></div>`;
+    setText("outreach-sub", "No emails sent yet");
+    return;
+  }
+  setText("outreach-sub", `${data.length} email${data.length === 1 ? "" : "s"} sent`);
+  const rows = data.map(row => {
+    const ts = new Date(row.created_at).toLocaleDateString("en-GB", { day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit" });
+    return `<div class="outreach-row">
+      <div class="or-to">${esc(row.to_name || row.to_email)}<div style="font-size:11px;color:var(--muted);font-weight:400;">${esc(row.to_email)}</div></div>
+      <div class="or-subject">${esc(row.subject || "(no subject)")}</div>
+      <div class="or-ts">${ts}</div>
+      <div class="or-badge">${row.status || "sent"}</div>
+    </div>`;
+  }).join("");
+  list.innerHTML = `<div class="glass" style="overflow:hidden;">
+    <div class="outreach-header"><span>To</span><span>Subject</span><span>Sent</span><span>Status</span></div>
+    ${rows}
+  </div>`;
+}
+function esc(s) { return String(s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+$("outreach-refresh-btn").addEventListener("click", loadOutreach);
+
+// ── LEAD CAPTURE FORM TAB ─────────────────────────────────────
+function setupCaptureTab() {
+  if (!currentUser) return;
+  // Point at the sibling capture.html on the same GitHub Pages site
+  const base = window.location.href.replace(/[^/]*$/, "");
+  const captureUrl = `${base}capture.html?uid=${currentUser.id}`;
+  $("capture-url-input").value = captureUrl;
+  $("capture-preview-link").href = captureUrl;
+  const embed = `<iframe src="${captureUrl}" width="100%" height="520" frameborder="0" style="border-radius:12px;"></iframe>`;
+  $("capture-embed-input").value = embed;
+  $("capture-copy-btn").addEventListener("click", () => {
+    navigator.clipboard.writeText(captureUrl);
+    $("capture-copy-btn").textContent = "Copied!";
+    setTimeout(() => $("capture-copy-btn").textContent = "Copy", 2000);
+  });
+  $("capture-embed-copy-btn").addEventListener("click", () => {
+    navigator.clipboard.writeText(embed);
+    $("capture-embed-copy-btn").textContent = "Copied!";
+    setTimeout(() => $("capture-embed-copy-btn").textContent = "Copy embed code", 2000);
+  });
+}
+
 
 // ── QUALIFY AI ────────────────────────────────────────────────
 function addBubble(role, text) {
